@@ -85,39 +85,39 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| LOCA-01 | 待规划 | Pending |
-| LOCA-02 | 待规划 | Pending |
-| LOCA-03 | 待规划 | Pending |
-| MQTT-01 | 待规划 | Pending |
-| MQTT-02 | 待规划 | Pending |
-| MQTT-03 | 待规划 | Pending |
-| MQTT-04 | 待规划 | Pending |
-| MQTT-05 | 待规划 | Pending |
-| TASK-01 | 待规划 | Pending |
-| TASK-02 | 待规划 | Pending |
-| TASK-03 | 待规划 | Pending |
-| AUTH-01 | 待规划 | Pending |
-| AUTH-02 | 待规划 | Pending |
-| AUTH-03 | 待规划 | Pending |
-| AUTH-04 | 待规划 | Pending |
-| DEV-01 | 待规划 | Pending |
-| DEV-02 | 待规划 | Pending |
-| DEV-03 | 待规划 | Pending |
-| DEV-04 | 待规划 | Pending |
-| MAP-01 | 待规划 | Pending |
-| MAP-02 | 待规划 | Pending |
-| MAP-03 | 待规划 | Pending |
-| MAP-04 | 待规划 | Pending |
-| CMQ-01 | 待规划 | Pending |
-| CMQ-02 | 待规划 | Pending |
-| CMQ-03 | 待规划 | Pending |
-| CMQ-04 | 待规划 | Pending |
+| LOCA-01 | Phase 2 | Pending |
+| LOCA-02 | Phase 2 | Pending |
+| LOCA-03 | Phase 2 | Pending |
+| MQTT-01 | Phase 1 | Pending |
+| MQTT-02 | Phase 1 | Pending |
+| MQTT-03 | Phase 1 | Pending |
+| MQTT-04 | Phase 1 | Pending |
+| MQTT-05 | Phase 1 | Pending |
+| TASK-01 | Phase 2 | Pending |
+| TASK-02 | Phase 2 | Pending |
+| TASK-03 | Phase 2 | Pending |
+| AUTH-01 | Phase 4 | Pending |
+| AUTH-02 | Phase 4 | Pending |
+| AUTH-03 | Phase 4 | Pending |
+| AUTH-04 | Phase 4 | Pending |
+| DEV-01 | Phase 4 | Pending |
+| DEV-02 | Phase 4 | Pending |
+| DEV-03 | Phase 4 | Pending |
+| DEV-04 | Phase 4 | Pending |
+| MAP-01 | Phase 3 | Pending |
+| MAP-02 | Phase 3 | Pending |
+| MAP-03 | Phase 3 | Pending |
+| MAP-04 | Phase 3 | Pending |
+| CMQ-01 | Phase 1 | Pending |
+| CMQ-02 | Phase 1 | Pending |
+| CMQ-03 | Phase 1 | Pending |
+| CMQ-04 | Phase 1 | Pending |
 
 **Coverage:**
-- v1 requirements: 25 total
-- Mapped to phases: 0
-- Unmapped: 25 ⚠️
+- v1 requirements: 27 total
+- Mapped to phases: 27
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-03-06*
-*Last updated: 2026-03-06 after initial definition*
+*Last updated: 2026-03-06 after roadmap creation*
