@@ -10,44 +10,50 @@ See: `.planning/PROJECT.md` (updated 2026-03-06)
 
 ## Current Status
 
-**Phase:** Phase 1 Complete
+**Phase:** Phase 4 Complete - All MVP Phases Done!
 
 ## Phase Progress
 
 | # | Phase | Status | Plans | Progress |
 |---|-------|--------|-------|----------|
 | 1 | MQTT基础通信 | ✓ Complete | 1 | 100% |
-| 2 | 客户端定位 | Pending | - | 0% |
-| 3 | 控制端地图 | Pending | - | 0% |
-| 4 | 用户系统 | Pending | - | 0% |
+| 2 | 客户端定位 | ✓ Complete | 1 | 100% |
+| 3 | 控制端地图 | ✓ Complete | 1 | 100% |
+| 4 | 用户系统 | ✓ Complete | 1 | 100% |
 
 ## Statistics
 
 - **Total Phases:** 4
 - **Total Requirements:** 27
-- **Requirements Completed:** 9 (Phase 1)
+- **Requirements Completed:** 27 (100%)
 - **Mode:** YOLO (auto-advance enabled)
-
-## Recent Activity
-
-- 2026-03-06: Project initialized
-- 2026-03-06: Research completed (STACK, FEATURES, ARCHITECTURE, PITFALLS)
-- 2026-03-06: Requirements defined (27 v1 requirements)
-- 2026-03-06: Roadmap created (4 phases)
-- 2026-03-06: Phase 1 completed (MQTT基础通信)
-
-## Phase 1 Completed
-
-- ✓ MQTT连接管理（连接、断线重连）
-- ✓ 消息发布（位置、状态）
-- ✓ 消息订阅（控制命令）
-- ✓ Foreground Service后台运行
-- ✓ 控制端高德地图集成
-
-## Next Action
-
-Phase 1 complete! Ready for Phase 2: 客户端定位
 
 ---
 
-*Last updated: 2026-03-06 after Phase 1 completion*
+## 项目完成！
+
+所有MVP阶段已完成。
+
+### 使用说明
+
+1. **配置高德地图API Key**
+   - 访问 https://console.amap.com/
+   - 创建应用获取API Key
+   - 替换 `ControlApp/app/src/main/AndroidManifest.xml` 中的 `YOUR_AMAP_API_KEY`
+
+2. **安装APP**
+   - ClientApp安装到被追踪的手机
+   - ControlApp安装到控制者的手机
+
+3. **运行**
+   - 客户端：输入设备ID，点击连接
+   - 控制端：注册/登录账号，添加设备ID
+
+### MQTT配置
+- 服务器: 192.168.1.6:1883
+- 用户名: antony
+- Topic前缀: devices/
+
+---
+
+*Last updated: 2026-03-06 after Phase 4 completion*
