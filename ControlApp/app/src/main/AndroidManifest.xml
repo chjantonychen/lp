@@ -12,9 +12,9 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@android:drawable/ic_menu_mapview"
+        android:icon="@android:drawable/ic_menu_myplaces"
         android:label="@string/app_name"
-        android:roundIcon="@android:drawable/ic_menu_mapview"
+        android:roundIcon="@android:drawable/ic_menu_myplaces"
         android:supportsRtl="true"
         android:theme="@style/Theme.ControlApp"
         android:name=".ControlApplication"
@@ -40,6 +40,12 @@
             android:name=".MainActivity"
             android:exported="false"
             android:label="@string/app_name"
+            android:theme="@style/Theme.ControlApp" />
+
+        <activity
+            android:name=".LogActivity"
+            android:exported="false"
+            android:label="@string/view_logs"
             android:theme="@style/Theme.ControlApp" />
 
     </application>

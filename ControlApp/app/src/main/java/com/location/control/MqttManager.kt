@@ -6,6 +6,7 @@ import com.google.gson.Gson
 import com.location.control.model.CommandMessage
 import com.location.control.model.LocationMessage
 import com.location.control.model.StatusMessage
+import com.location.control.util.LogManager
 import org.eclipse.paho.client.mqttv3.*
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 
@@ -21,6 +22,7 @@ class MqttManager private constructor(private val context: Context) {
     private var password: String = ""
 
     private val gson = Gson()
+    private val TAG = "MqttManager"
 
     // 回调接口
     var onConnectionStatusChanged: ((Boolean) -> Unit)? = null
@@ -28,8 +30,6 @@ class MqttManager private constructor(private val context: Context) {
     var onStatusReceived: ((StatusMessage) -> Unit)? = null
 
     companion object {
-        private const val TAG = "MqttManager"
-
         @Volatile
         private var instance: MqttManager? = null
 
@@ -47,7 +47,7 @@ class MqttManager private constructor(private val context: Context) {
         this.serverUri = serverUri
         this.username = username
         this.password = password
-        Log.d(TAG, "Configured: server=$serverUri")
+        LogManager.d(TAG, "Configured: server=$serverUri")
     }
 
     /**
@@ -55,47 +55,47 @@ class MqttManager private constructor(private val context: Context) {
      */
     fun connect() {
         if (isConnected) {
-            Log.w(TAG, "Already connected")
+            LogManager.w(TAG, "Already connected")
             return
         }
 
         if (serverUri.isEmpty()) {
-            Log.e(TAG, "Server URI is empty")
+            LogManager.e(TAG, "Server URI is empty")
             return
         }
 
+        LogManager.i(TAG, "Connecting to MQTT server: $serverUri")
+
         Thread {
             try {
-                Log.d(TAG, "Connecting to MQTT server: $serverUri")
-                
                 // 使用客户端ID "control" 避免与其他客户端冲突
                 mqttClient = MqttClient(serverUri, "control_app", MemoryPersistence())
-                
+
                 val options = MqttConnectOptions().apply {
                     isCleanSession = true
                     connectionTimeout = 30
                     keepAliveInterval = 60
-                    this.username = this@MqttManager.username
-                    this.password = this@MqttManager.password.toCharArray()
+                    userName = this@MqttManager.username
+                    password = this@MqttManager.password.toCharArray()
                     isAutomaticReconnect = true
                 }
 
                 mqttClient?.connect(options)
-                
+
                 isConnected = true
-                Log.i(TAG, "Connected to MQTT server")
+                LogManager.i(TAG, "Connected to MQTT server")
 
                 // 设置回调
                 mqttClient?.setCallback(object : MqttCallback {
                     override fun connectionLost(cause: Throwable?) {
-                        Log.w(TAG, "Connection lost: ${cause?.message}")
+                        LogManager.w(TAG, "Connection lost: ${cause?.message}", cause)
                         isConnected = false
                         onConnectionStatusChanged?.invoke(false)
                     }
 
                     override fun messageArrived(topic: String?, message: MqttMessage?) {
                         val payload = message?.payload?.toString() ?: return
-                        Log.d(TAG, "Message arrived on topic: $topic, payload: $payload")
+                        LogManager.d(TAG, "Message arrived on topic: $topic, payload: $payload")
 
                         // 解析消息
                         try {
@@ -106,19 +106,24 @@ class MqttManager private constructor(private val context: Context) {
                                 "location" -> {
                                     val locationMsg = gson.fromJson(payload, LocationMessage::class.java)
                                     onLocationReceived?.invoke(locationMsg)
+                                    LogManager.d(TAG, "Processed location message: ${locationMsg.clientId}")
                                 }
                                 "status" -> {
                                     val statusMsg = gson.fromJson(payload, StatusMessage::class.java)
                                     onStatusReceived?.invoke(statusMsg)
+                                    LogManager.d(TAG, "Processed status message: ${statusMsg.clientId}")
+                                }
+                                else -> {
+                                    LogManager.w(TAG, "Unknown message type: $type")
                                 }
                             }
                         } catch (e: Exception) {
-                            Log.e(TAG, "Failed to parse message: ${e.message}")
+                            LogManager.e(TAG, "Failed to parse message: ${e.message}", e)
                         }
                     }
 
                     override fun deliveryComplete(token: IMqttDeliveryToken?) {
-                        Log.d(TAG, "Delivery complete")
+                        LogManager.d(TAG, "Delivery complete")
                     }
                 })
 
@@ -128,7 +133,7 @@ class MqttManager private constructor(private val context: Context) {
                 onConnectionStatusChanged?.invoke(true)
 
             } catch (e: MqttException) {
-                Log.e(TAG, "Failed to connect: ${e.message}")
+                LogManager.e(TAG, "Failed to connect: ${e.message}, reasonCode=${e.reasonCode}", e)
                 isConnected = false
                 onConnectionStatusChanged?.invoke(false)
             }
@@ -142,13 +147,13 @@ class MqttManager private constructor(private val context: Context) {
         try {
             // 订阅所有设备的位置消息
             mqttClient?.subscribe("devices/+/location", 1)
-            Log.d(TAG, "Subscribed to: devices/+/location")
-            
+            LogManager.d(TAG, "Subscribed to: devices/+/location")
+
             // 订阅所有设备的状态消息
             mqttClient?.subscribe("devices/+/status", 1)
-            Log.d(TAG, "Subscribed to: devices/+/status")
+            LogManager.d(TAG, "Subscribed to: devices/+/status")
         } catch (e: MqttException) {
-            Log.e(TAG, "Failed to subscribe: ${e.message}")
+            LogManager.e(TAG, "Failed to subscribe: ${e.message}, reasonCode=${e.reasonCode}", e)
         }
     }
 
@@ -156,15 +161,22 @@ class MqttManager private constructor(private val context: Context) {
      * 断开MQTT连接
      */
     fun disconnect() {
+        if (!isConnected) {
+            LogManager.d(TAG, "Already disconnected")
+            return
+        }
+
+        LogManager.i(TAG, "Disconnecting from MQTT server")
+
         Thread {
             try {
                 mqttClient?.disconnect()
                 mqttClient?.close()
                 isConnected = false
-                Log.i(TAG, "Disconnected from MQTT server")
+                LogManager.i(TAG, "Disconnected from MQTT server")
                 onConnectionStatusChanged?.invoke(false)
             } catch (e: MqttException) {
-                Log.e(TAG, "Failed to disconnect: ${e.message}")
+                LogManager.e(TAG, "Failed to disconnect: ${e.message}, reasonCode=${e.reasonCode}", e)
             }
         }.start()
     }
@@ -178,6 +190,7 @@ class MqttManager private constructor(private val context: Context) {
             command = command,
             params = params
         )
+        LogManager.i(TAG, "Sending command '$command' to device: $deviceId, params: $params")
         publish(topic, gson.toJson(commandMsg), 1)
     }
 
@@ -186,7 +199,7 @@ class MqttManager private constructor(private val context: Context) {
      */
     private fun publish(topic: String, payload: String, qos: Int) {
         if (!isConnected) {
-            Log.w(TAG, "Not connected, cannot publish")
+            LogManager.w(TAG, "Not connected, cannot publish to: $topic")
             return
         }
 
@@ -196,9 +209,9 @@ class MqttManager private constructor(private val context: Context) {
                     this.qos = qos
                 }
                 mqttClient?.publish(topic, message)
-                Log.d(TAG, "Published to $topic: $payload")
+                LogManager.d(TAG, "Published to $topic: $payload")
             } catch (e: MqttException) {
-                Log.e(TAG, "Failed to publish: ${e.message}")
+                LogManager.e(TAG, "Failed to publish to $topic: ${e.message}, reasonCode=${e.reasonCode}", e)
             }
         }.start()
     }

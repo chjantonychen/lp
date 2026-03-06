@@ -1,3 +1,7 @@
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -35,6 +39,17 @@ android {
     }
 }
 
+android.applicationVariants.all {
+    val buildType = buildType.name
+    val versionName = android.defaultConfig.versionName
+
+    outputs.all {
+        val output = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
+        val apkName = "定位控制端_v${versionName}_${buildType}.apk"
+        output.outputFileName = apkName
+    }
+}
+
 dependencies {
     // AndroidX Core
     implementation("androidx.core:core-ktx:1.12.0")
@@ -52,14 +67,14 @@ dependencies {
 
     // MQTT - Paho Android
     implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
-    implementation("org.eclipse.paho:org.eclipse.paho.service:1.1.1")
+    implementation("org.eclipse.paho:org.eclipse.paho.android.service:1.1.1")
 
     // Google Play Services Location
     implementation("com.google.android.gms:play-services-location:21.1.0")
 
-    // 高德地图
-    implementation("com.amap.api:map3d:6.1.0")
-    implementation("com.amap.api:location:6.1.0")
+    // 高德地图 - 暂时注释，需要手动从高德开发者平台下载SDK
+    // implementation("com.amap.api:map3d:9.7.0")
+    // implementation("com.amap.api:location:6.4.5")
 
     // JSON
     implementation("com.google.code.gson:gson:2.10.1")

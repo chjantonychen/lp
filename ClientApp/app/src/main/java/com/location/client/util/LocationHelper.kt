@@ -37,7 +37,13 @@ class LocationHelper(private val context: Context) {
     }
     
     init {
-        fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
+        try {
+            fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
+            Log.d(TAG, "LocationHelper initialized")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to initialize FusedLocationProviderClient: ${e.javaClass.simpleName} - ${e.message}", e)
+            throw e
+        }
     }
     
     fun setDeviceId(deviceId: String) {
@@ -63,22 +69,31 @@ class LocationHelper(private val context: Context) {
      */
     fun getCurrentLocation(callback: (Location?) -> Unit) {
         if (!hasLocationPermission()) {
-            Log.w(TAG, "No location permission")
+            Log.w(TAG, "No location permission, returning null")
             callback(null)
             return
         }
-        
+
+        Log.d(TAG, "Getting current location...")
         try {
             fusedLocationClient.lastLocation
                 .addOnSuccessListener { location ->
+                    if (location != null) {
+                        Log.d(TAG, "Got last location: lat=${location.latitude}, lng=${location.longitude}, accuracy=${location.accuracy}m")
+                    } else {
+                        Log.w(TAG, "Last location is null")
+                    }
                     callback(location)
                 }
                 .addOnFailureListener { e ->
-                    Log.e(TAG, "Failed to get location: ${e.message}")
+                    Log.e(TAG, "Failed to get location: ${e.javaClass.simpleName} - ${e.message}", e)
                     callback(null)
                 }
         } catch (e: SecurityException) {
-            Log.e(TAG, "Security exception: ${e.message}")
+            Log.e(TAG, "Security exception: ${e.javaClass.simpleName} - ${e.message}", e)
+            callback(null)
+        } catch (e: Exception) {
+            Log.e(TAG, "Unexpected error getting location: ${e.javaClass.simpleName} - ${e.message}", e)
             callback(null)
         }
     }
@@ -88,10 +103,12 @@ class LocationHelper(private val context: Context) {
      */
     fun startLocationUpdates(intervalMs: Long = 60000) {
         if (!hasLocationPermission()) {
-            Log.w(TAG, "No location permission")
+            Log.w(TAG, "No location permission, cannot start location updates")
             return
         }
-        
+
+        Log.d(TAG, "Starting location updates with interval: ${intervalMs}ms, deviceId: $deviceId")
+
         val locationRequest = LocationRequest.Builder(
             Priority.PRIORITY_HIGH_ACCURACY,
             intervalMs
@@ -99,12 +116,13 @@ class LocationHelper(private val context: Context) {
             setMinUpdateIntervalMillis(intervalMs / 2)
             setWaitForAccurateLocation(false)
         }.build()
-        
+
         locationCallback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 result.lastLocation?.let { location ->
-                    Log.d(TAG, "Location update: lat=${location.latitude}, lng=${location.longitude}, accuracy=${location.accuracy}")
-                    
+                    Log.d(TAG, "Location update received: lat=${location.latitude}, lng=${location.longitude}, " +
+                            "accuracy=${location.accuracy}m, deviceId=$deviceId")
+
                     val locationMsg = LocationMessage(
                         clientId = deviceId,
                         timestamp = System.currentTimeMillis(),
@@ -114,19 +132,23 @@ class LocationHelper(private val context: Context) {
                         battery = battery
                     )
                     onLocationUpdate?.invoke(locationMsg)
+                } ?: run {
+                    Log.w(TAG, "Location result is null")
                 }
             }
         }
-        
+
         try {
             fusedLocationClient.requestLocationUpdates(
                 locationRequest,
                 locationCallback!!,
                 Looper.getMainLooper()
             )
-            Log.d(TAG, "Location updates started, interval: ${intervalMs}ms")
+            Log.i(TAG, "Location updates started successfully, interval: ${intervalMs}ms")
         } catch (e: SecurityException) {
-            Log.e(TAG, "Security exception: ${e.message}")
+            Log.e(TAG, "Security exception starting location updates: ${e.javaClass.simpleName} - ${e.message}", e)
+        } catch (e: Exception) {
+            Log.e(TAG, "Unexpected error starting location updates: ${e.javaClass.simpleName} - ${e.message}", e)
         }
     }
     
@@ -135,8 +157,12 @@ class LocationHelper(private val context: Context) {
      */
     fun stopLocationUpdates() {
         locationCallback?.let {
-            fusedLocationClient.removeLocationUpdates(it)
-            Log.d(TAG, "Location updates stopped")
+            try {
+                fusedLocationClient.removeLocationUpdates(it)
+                Log.d(TAG, "Location updates stopped")
+            } catch (e: Exception) {
+                Log.e(TAG, "Error stopping location updates: ${e.javaClass.simpleName} - ${e.message}", e)
+            }
         }
         locationCallback = null
     }

@@ -20,4 +20,5 @@
     <string name="mqtt_connecting">正在连接MQTT...</string>
     <string name="location_sent">位置已发送</string>
     <string name="location_error">获取位置失败</string>
+    <string name="view_logs">查看日志</string>
 </resources>
