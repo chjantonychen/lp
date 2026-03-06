@@ -2,6 +2,8 @@ package com.location.control
 
 import android.content.Context
 import android.util.Log
+import android.os.Handler
+import android.os.Looper
 import com.google.gson.Gson
 import com.location.control.model.CommandMessage
 import com.location.control.model.LocationMessage
@@ -16,7 +18,7 @@ import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 class MqttManager private constructor(private val context: Context) {
 
     private var mqttClient: MqttClient? = null
-    private var isConnected = false
+    private var connected = false
     private var serverUri: String = ""
     private var username: String = ""
     private var password: String = ""
@@ -53,55 +55,65 @@ class MqttManager private constructor(private val context: Context) {
     /**
      * 连接到MQTT服务器
      */
+private var connecting = false
+
+    // 可选的内部回调，仅在成功建立连接后触发，供 UI 在需要时进行订阅等操作
+    var internalConnectionListener: ((Boolean) -> Unit)? = null
+
     fun connect() {
-        if (isConnected) {
-            LogManager.w(TAG, "Already connected")
+        if (connected || connecting) {
+            LogManager.w(TAG, "Already connected or connecting, skipping")
             return
         }
-
         if (serverUri.isEmpty()) {
             LogManager.e(TAG, "Server URI is empty")
             return
         }
-
-        LogManager.i(TAG, "Connecting to MQTT server: $serverUri")
-
+        LogManager.i(TAG, "Connecting to MQTT: $serverUri, user=${username}, pwd=${password.take(2)}**")
+        connecting = true
         Thread {
             try {
-                // 使用客户端ID "control" 避免与其他客户端冲突
+                // 使用客户端ID "control_app"
                 mqttClient = MqttClient(serverUri, "control_app", MemoryPersistence())
-
                 val options = MqttConnectOptions().apply {
                     isCleanSession = true
                     connectionTimeout = 30
-                    keepAliveInterval = 60
+                    keepAliveInterval = 60 // 与服务器保持一致，防止心跳超时
                     userName = this@MqttManager.username
                     password = this@MqttManager.password.toCharArray()
                     isAutomaticReconnect = true
                 }
-
                 mqttClient?.connect(options)
-
-                isConnected = true
+                connected = true
+                connecting = false
                 LogManager.i(TAG, "Connected to MQTT server")
+                // 触发内部监听（此时可以安全订阅）
+                internalConnectionListener?.invoke(true)
+                // 同时向 UI 报告连接状态
+                onConnectionStatusChanged?.invoke(true)
 
                 // 设置回调
                 mqttClient?.setCallback(object : MqttCallback {
                     override fun connectionLost(cause: Throwable?) {
                         LogManager.w(TAG, "Connection lost: ${cause?.message}", cause)
-                        isConnected = false
+                        connected = false
                         onConnectionStatusChanged?.invoke(false)
+                        // Attempt reconnection after short delay
+                        if (!connecting) {
+                            LogManager.i(TAG, "Scheduling reconnection in 2 seconds")
+                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                connect()
+                            }, 2000)
+                        }
                     }
 
                     override fun messageArrived(topic: String?, message: MqttMessage?) {
-                        val payload = message?.payload?.toString() ?: return
-                        LogManager.d(TAG, "Message arrived on topic: $topic, payload: $payload")
-
-                        // 解析消息
+                        val payload = message?.payload?.let { String(it, Charsets.UTF_8) } ?: return
+                        val preview = if (payload.length > 500) payload.take(500) + "…" else payload
+                        LogManager.d(TAG, "Message arrived on topic: $topic, payload: $preview")
                         try {
                             val json = gson.fromJson(payload, Map::class.java)
                             val type = json["type"] as? String
-
                             when (type) {
                                 "location" -> {
                                     val locationMsg = gson.fromJson(payload, LocationMessage::class.java)
@@ -113,9 +125,7 @@ class MqttManager private constructor(private val context: Context) {
                                     onStatusReceived?.invoke(statusMsg)
                                     LogManager.d(TAG, "Processed status message: ${statusMsg.clientId}")
                                 }
-                                else -> {
-                                    LogManager.w(TAG, "Unknown message type: $type")
-                                }
+                                else -> LogManager.w(TAG, "Unknown message type: $type")
                             }
                         } catch (e: Exception) {
                             LogManager.e(TAG, "Failed to parse message: ${e.message}", e)
@@ -126,30 +136,23 @@ class MqttManager private constructor(private val context: Context) {
                         LogManager.d(TAG, "Delivery complete")
                     }
                 })
-
-                // 订阅所有设备的位置主题
-                subscribeToAllDevices()
-
-                onConnectionStatusChanged?.invoke(true)
-
+                // 不再在这里直接订阅，交由 internalConnectionListener 处理
             } catch (e: MqttException) {
+                connecting = false
                 LogManager.e(TAG, "Failed to connect: ${e.message}, reasonCode=${e.reasonCode}", e)
-                isConnected = false
+                connected = false
                 onConnectionStatusChanged?.invoke(false)
             }
         }.start()
     }
 
     /**
-     * 订阅所有设备的位置和状态主题
+     * 订阅所有设备的位置和状态主题（在已经成功连接的前提下调用）
      */
-    private fun subscribeToAllDevices() {
+    fun subscribeToAllDevices() {
         try {
-            // 订阅所有设备的位置消息
             mqttClient?.subscribe("devices/+/location", 1)
             LogManager.d(TAG, "Subscribed to: devices/+/location")
-
-            // 订阅所有设备的状态消息
             mqttClient?.subscribe("devices/+/status", 1)
             LogManager.d(TAG, "Subscribed to: devices/+/status")
         } catch (e: MqttException) {
@@ -157,11 +160,14 @@ class MqttManager private constructor(private val context: Context) {
         }
     }
 
+
+
+
     /**
      * 断开MQTT连接
      */
     fun disconnect() {
-        if (!isConnected) {
+        if (!connected) {
             LogManager.d(TAG, "Already disconnected")
             return
         }
@@ -172,7 +178,7 @@ class MqttManager private constructor(private val context: Context) {
             try {
                 mqttClient?.disconnect()
                 mqttClient?.close()
-                isConnected = false
+                connected = false
                 LogManager.i(TAG, "Disconnected from MQTT server")
                 onConnectionStatusChanged?.invoke(false)
             } catch (e: MqttException) {
@@ -198,7 +204,7 @@ class MqttManager private constructor(private val context: Context) {
      * 发布消息到指定主题
      */
     private fun publish(topic: String, payload: String, qos: Int) {
-        if (!isConnected) {
+        if (!connected) {
             LogManager.w(TAG, "Not connected, cannot publish to: $topic")
             return
         }
@@ -219,5 +225,6 @@ class MqttManager private constructor(private val context: Context) {
     /**
      * 检查是否已连接
      */
-    fun isConnected(): Boolean = isConnected
+    fun isConnectedNow(): Boolean = connected
+    fun isConnectingNow(): Boolean = connecting
 }

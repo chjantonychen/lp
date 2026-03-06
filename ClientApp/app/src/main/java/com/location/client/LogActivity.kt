@@ -16,6 +16,8 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton
  */
 class LogActivity : AppCompatActivity() {
 
+    private var logListener: (() -> Unit)? = null
+
     private lateinit var rvLogs: RecyclerView
     private lateinit var fabClear: FloatingActionButton
     private lateinit var fabFilter: FloatingActionButton
@@ -25,6 +27,8 @@ class LogActivity : AppCompatActivity() {
     private var currentSearchQuery: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        logListener = { refreshLogs() }
+        LogManager.addListener(logListener!!)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_log)
 
@@ -241,5 +245,10 @@ class LogActivity : AppCompatActivity() {
             .setMessage(message)
             .setPositiveButton("确定", null)
             .show()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        logListener?.let { LogManager.removeListener(it) }
     }
 }

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>MQTT 连接测试工具</title>
+    <style>
+        body {font-family: Arial, Helvetica, sans-serif; margin: 20px; line-height: 1.5;}
+        .container {max-width: 600px; margin: auto;}
+        label {display:block; margin-top:12px;}
+        input, button, select {width:100%; padding:8px; margin-top:4px;}
+        button {cursor:pointer;}
+        #log {border:1px solid #ddd; background:#fafafa; padding:10px; height:200px; overflow:auto; margin-top:12px;}
+        .status {font-weight:bold;}
+    </style>
+    <!-- Paho MQTT WebSocket library from CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.1.0/paho-mqtt.min.js"></script>
+</head>
+<body>
+<div class="container">
+    <h2>MQTT 连接测试工具</h2>
+
+    <label>服务器地址（WebSocket）<br>
+        <input type="text" id="server" placeholder="ws://broker.hivemq.com:8000/mqtt"
+               value="ws://test.mosquitto.org:8080/mqtt">
+    </label>
+
+    <label>客户端 ID (唯一) <br>
+        <input type="text" id="clientId" placeholder="client-xxxx" value="mqtt_test_{{Math.random().toString(36).substr(2,6)}}">
+    </label>
+
+    <label>用户名（如无可空）<br>
+        <input type="text" id="username" placeholder="username">
+    </label>
+
+    <label>密码（如无可空）<br>
+        <input type="password" id="password" placeholder="password">
+    </label>
+
+    <label>订阅主题（多个用逗号分隔）<br>
+        <input type="text" id="topicSub" placeholder="test/topic" value="test/topic">
+    </label>
+
+    <label>发布主题（可选）<br>
+        <input type="text" id="topicPub" placeholder="test/topic">
+    </label>
+
+    <label>发布内容（可选）<br>
+        <input type="text" id="msgPub" placeholder="Hello MQTT">
+    </label>
+
+    <button id="btnConnect">连接</button>
+    <button id="btnDisconnect" disabled>断开连接</button>
+    <button id="btnPublish" disabled>发布消息</button>
+
+    <div id="log"></div>
+</div>
+
+<script>
+    const $ = id => document.getElementById(id);
+    const logArea = $('log');
+    function addLog(msg, type='info') {
+        const now = new Date().toLocaleTimeString();
+        const line = `<div class="${type}">[${now}] ${msg}</div>`;
+        logArea.innerHTML += line;
+        logArea.scrollTop = logArea.scrollHeight;
+    }
+
+    let client = null;
+    function connectMQTT() {
+        const host = $('server').value.trim();
+        const clientId = $('clientId').value.trim() || 'client_' + Math.random().toString(36).substr(2,6);
+        const username = $('username').value.trim();
+        const password = $('password').value;
+        const subs = $('topicSub').value.split(',').map(t=>t.trim()).filter(Boolean);
+        try {
+            client = new Paho.MQTT.Client(host, clientId);
+        } catch (e) {
+            addLog('创建客户端失败：' + e, 'error');
+            return;
+        }
+        client.onConnectionLost = function (resp) {
+            addLog('连接已断开: ' + (resp.errorMessage || '无错误信息'), 'warn');
+            $('btnConnect').disabled = false;
+            $('btnDisconnect').disabled = true;
+            $('btnPublish').disabled = true;
+        };
+        client.onMessageArrived = function (message) {
+            addLog(`← 收到主题 <b>${message.destinationName}</b>：${message.payloadString}`, 'msg');
+        };
+        client.connect({
+            onSuccess: function () {
+                addLog('✅ 连接成功');
+                $('btnConnect').disabled = true;
+                $('btnDisconnect').disabled = false;
+                $('btnPublish').disabled = false;
+                subs.forEach(t => {
+                    client.subscribe(t, {qos:1});
+                    addLog(`🔔 已订阅主题 <b>${t}</b>`);
+                });
+            },
+            onFailure: function (err) {
+                addLog('❌ 连接失败：' + (err.errorMessage || err), 'error');
+                $('btnConnect').disabled = false;
+            },
+            userName: username || undefined,
+            password: password || undefined,
+            useSSL: host.startsWith('wss://')
+        });
+    }
+    function disconnectMQTT() {
+        if (client && client.isConnected()) {
+            client.disconnect();
+            addLog('🔌 已手动断开连接');
+        }
+        $('btnConnect').disabled = false;
+        $('btnDisconnect').disabled = true;
+        $('btnPublish').disabled = true;
+    }
+    function publishMessage() {
+        const topic = $('topicPub').value.trim();
+        const payload = $('msgPub').value;
+        if (!topic) { addLog('⚠️ 发布主题不能为空', 'warn'); return; }
+        if (client && client.isConnected()) {
+            const msg = new Paho.MQTT.Message(payload);
+            msg.destinationName = topic;
+            client.send(msg);
+            addLog(`→ 已发布到 <b>${topic}</b>：${payload}`, 'msg');
+        } else { addLog('⚠️ 尚未连接', 'warn'); }
+    }
+    $('btnConnect').addEventListener('click', connectMQTT);
+    $('btnDisconnect').addEventListener('click', disconnectMQTT);
+    $('btnPublish').addEventListener('click', publishMessage);
+</script>
+</body>
+</html>

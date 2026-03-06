@@ -35,6 +35,14 @@
             android:text="@string/refresh"
             android:textSize="12sp" />
 
+        <!-- Debug button: show MQTT connection status -->
+        <Button
+            android:id="@+id/btnDebugConnect"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="连接状态"
+            android:textSize="12sp" />
+
     </LinearLayout>
 
     <!-- 状态栏 -->

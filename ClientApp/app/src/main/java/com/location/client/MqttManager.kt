@@ -93,7 +93,7 @@ class MqttManager private constructor(private val context: Context) {
                 // 设置回调
                 mqttClient?.setCallback(object : MqttCallback {
                     override fun connectionLost(cause: Throwable?) {
-                        LogManager.w(TAG, "Connection lost: ${cause?.javaClass?.simpleName} - ${cause?.message}", cause)
+                        LogManager.w(TAG, "Connection lost: ${cause?.javaClass?.simpleName} - ${cause?.message}")
                         isConnected = false
                         onConnectionStatusChanged?.invoke(false)
                     }
@@ -223,9 +223,13 @@ class MqttManager private constructor(private val context: Context) {
             try {
                 val message = MqttMessage(payload.toByteArray()).apply {
                     this.qos = qos
+                    // 对状态主题使用 retained 标记，保证后续订阅者能收到最新状态
+                    if (topic.endsWith("/status")) {
+                        this.isRetained = true
+                    }
                 }
                 mqttClient?.publish(topic, message)
-                LogManager.d(TAG, "Published to $topic: $payload")
+                LogManager.d(TAG, "Published to $topic (retained=${topic.endsWith("/status")}) : $payload")
             } catch (e: MqttException) {
                 LogManager.e(TAG, "Failed to publish: ${e.javaClass.simpleName} - ${e.message}, reasonCode=${e.reasonCode}", e)
             } catch (e: Exception) {

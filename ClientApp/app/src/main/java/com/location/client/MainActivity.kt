@@ -8,6 +8,13 @@ import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.LinearLayoutManager
+import com.location.client.LogAdapter
+import android.os.Build
+import android.content.Intent
+import android.provider.Settings
+import android.net.Uri
 import com.google.android.material.textfield.TextInputEditText
 import com.location.client.service.MqttService
 import com.location.client.util.LocationHelper
@@ -15,6 +22,9 @@ import com.location.client.util.PreferencesManager
 import com.location.client.util.LogManager
 
 class MainActivity : AppCompatActivity() {
+    private lateinit var rvLogs: RecyclerView
+    private lateinit var logAdapter: LogAdapter
+    private var logListener: (() -> Unit)? = null
 
     private val TAG = "MainActivity"
 
@@ -62,7 +72,9 @@ class MainActivity : AppCompatActivity() {
             mqttManager = MqttManager.getInstance(this)
             LogManager.d(TAG, "Managers initialized successfully")
 
-            initViews()
+initViews()
+            logListener = { runOnUiThread { refreshLogs() } }
+            LogManager.addListener(logListener!!)
             loadSettings()
             requestPermissions()
             setupListeners()
@@ -92,11 +104,34 @@ class MainActivity : AppCompatActivity() {
             btnDisconnect = findViewById(R.id.btnDisconnect)
             btnSendLocation = findViewById(R.id.btnSendLocation)
             btnSaveSettings = findViewById(R.id.btnSaveSettings)
+            // 初始化日志列表
+            rvLogs = findViewById(R.id.rvLogs)
+            logAdapter = LogAdapter(
+                logs = LogManager.getAllLogs(),
+                onLongClick = { log ->
+                    // 长按显示日志详情对话框
+                    val message = LogManager.formatLogEntry(log)
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("日志详情")
+                        .setMessage(message)
+                        .setPositiveButton("确定", null)
+                        .show()
+                }
+            )
+            rvLogs.layoutManager = LinearLayoutManager(this)
+            rvLogs.adapter = logAdapter
             LogManager.d(TAG, "Views initialized successfully")
         } catch (e: Exception) {
             LogManager.e(TAG, "Error initializing views", e)
             throw e
         }
+    }
+
+    private fun refreshLogs() {
+        // 更新日志列表显示
+        logAdapter.updateLogs(LogManager.getAllLogs())
+        // 自动滚动到底部
+        rvLogs.post { rvLogs.scrollToPosition(logAdapter.itemCount - 1) }
     }
 
     private fun loadSettings() {
@@ -127,6 +162,17 @@ class MainActivity : AppCompatActivity() {
                 notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+
+        // 请求精确闹钟权限（Android 12+）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val alarmMgr = getSystemService(android.app.AlarmManager::class.java)
+            if (!alarmMgr.canScheduleExactAlarms()) {
+                val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+                startActivity(intent)
+            }
+        }
     }
 
     private fun setupListeners() {
@@ -144,6 +190,41 @@ class MainActivity : AppCompatActivity() {
 
         btnSendLocation.setOnClickListener {
             sendLocation()
+        }
+
+        // ---- Debug Buttons ----
+        findViewById<Button>(R.id.btnDebugService).setOnClickListener {
+            // Start foreground service to test persistence
+            MqttService.startService(this)
+            LogManager.i(TAG, "Debug: Started MqttService via button")
+            Toast.makeText(this, "MqttService started (check log)", Toast.LENGTH_SHORT).show()
+        }
+
+        findViewById<Button>(R.id.btnDebugAlarm).setOnClickListener {
+            // Directly invoke exact alarm permission request logic
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val alarmMgr = getSystemService(android.app.AlarmManager::class.java)
+                if (!alarmMgr.canScheduleExactAlarms()) {
+                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                    LogManager.i(TAG, "Debug: Launched exact alarm permission screen")
+                } else {
+                    Toast.makeText(this, "Exact alarm permission already granted", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                Toast.makeText(this, "Exact alarm not required on this Android version", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        findViewById<Button>(R.id.btnDebugStatus).setOnClickListener {
+            // Simulate receiving an online status message via the generic onMessageArrived callback
+            val topic = "devices/${prefsManager.deviceId}/status"
+            val payload = "{\"type\":\"status\",\"clientId\":\"${prefsManager.deviceId}\",\"timestamp\":${System.currentTimeMillis()},\"status\":\"online\",\"battery\":100}"
+            mqttManager.onMessageArrived?.invoke(topic, payload)
+            LogManager.i(TAG, "Debug: Simulated status message via onMessageArrived")
+            Toast.makeText(this, "Simulated status sent", Toast.LENGTH_SHORT).show()
         }
     }
 

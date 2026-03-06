@@ -1,6 +1,4 @@
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -8,16 +6,26 @@ plugins {
 }
 
 android {
-    namespace = "com.location.control"
-    compileSdk = 34
+    // 自动读取并使用 version.properties 中的版本信息
+    val versionFile = rootProject.file("../version.properties")
+    if (!versionFile.exists()) {
+        versionFile.writeText("VERSION_CODE=1\nVERSION_NAME=1.0")
+    }
+    val props = Properties()
+    versionFile.inputStream().use { props.load(it) }
+    val code = props.getProperty("VERSION_CODE")?.toIntOrNull() ?: 1
+    val name = props.getProperty("VERSION_NAME") ?: "1.0"
 
     defaultConfig {
+        versionCode = code
+        versionName = name
         applicationId = "com.location.control"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
     }
+
+    namespace = "com.location.control"
+    compileSdk = 34
 
     buildTypes {
         release {
@@ -42,7 +50,6 @@ android {
 android.applicationVariants.all {
     val buildType = buildType.name
     val versionName = android.defaultConfig.versionName
-
     outputs.all {
         val output = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
         val apkName = "定位控制端_v${versionName}_${buildType}.apk"
@@ -72,15 +79,36 @@ dependencies {
     // Google Play Services Location
     implementation("com.google.android.gms:play-services-location:21.1.0")
 
-    // 高德地图 - 暂时注释，需要手动从高德开发者平台下载SDK
-    // implementation("com.amap.api:map3d:9.7.0")
-    // implementation("com.amap.api:location:6.4.5")
-
     // JSON
     implementation("com.google.code.gson:gson:2.10.1")
 
     // Testing
     testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test.ext:junit:1.1.5")
+    androidTestImplementation("androidx.test.ext:junit:1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
+}
+
+// 版本自增任务（与 ClientApp 相同）
+
+tasks.register("bumpVersion") {
+    doLast {
+        val versionFile = rootProject.file("../version.properties")
+        val props = Properties()
+        versionFile.inputStream().use { props.load(it) }
+        val currentCode = props.getProperty("VERSION_CODE")?.toIntOrNull() ?: 1
+        val currentName = props.getProperty("VERSION_NAME") ?: "1.0"
+        val newCode = currentCode + 1
+        val nameParts = currentName.split(".")
+        val major = nameParts.getOrNull(0) ?: "1"
+        val minor = (nameParts.getOrNull(1)?.toIntOrNull() ?: 0) + 1
+        val newName = "$major.$minor"
+        versionFile.writeText("VERSION_CODE=$newCode\nVERSION_NAME=$newName")
+        println("Version bumped to $newName ($newCode)")
+    }
+}
+
+gradle.projectsEvaluated {
+    tasks.named("assembleDebug") {
+        finalizedBy("bumpVersion")
+    }
 }

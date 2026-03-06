@@ -36,6 +36,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var deviceAdapter: DeviceAdapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        LogManager.i(TAG, "MainActivity onCreate start")
+        // 自动在页面创建时尝试连接 MQTT 服务器
+        // (实际连接逻辑在 connectMqtt() 中实现)
+
+        // 自动在页面创建时尝试连接 MQTT 服务器
+        // (实际连接逻辑在 connectMqtt() 中实现)
+
         super.onCreate(savedInstanceState)
         LogManager.d(TAG, "MainActivity onCreate started")
         setContentView(R.layout.activity_main_no_map)
@@ -45,10 +52,25 @@ class MainActivity : AppCompatActivity() {
             mqttManager = MqttManager.getInstance(this)
             LogManager.d(TAG, "Managers initialized successfully")
 
+            // 如果未登录，先跳转登录页面
+            if (!prefsManager.isLoggedIn) {
+                LogManager.i(TAG, "User not logged in, redirecting to LoginActivity")
+                goToLogin()
+                return
+            }
+
             initViews()
             loadDevices()
             setupListeners()
             setupMqttCallbacks()
+
+            // 注册内部连接监听，仅在真正成功连接后进行订阅
+            mqttManager.internalConnectionListener = { connected ->
+                if (connected) {
+                    LogManager.i(TAG, "Internal listener: MQTT connected → subscribing topics")
+                    mqttManager.subscribeToAllDevices()
+                }
+            }
 
             connectMqtt()
             LogManager.i(TAG, "MainActivity onCreate completed")
@@ -56,8 +78,21 @@ class MainActivity : AppCompatActivity() {
             LogManager.e(TAG, "Error in MainActivity onCreate", e)
             Toast.makeText(this, "初始化失败: ${e.message}", Toast.LENGTH_LONG).show()
         }
+}
+    
+    // 自动在页面恢复时尝试重新连接 MQTT（若未连接）
+    override fun onResume() {
+        super.onResume()
+        if (!mqttManager.isConnectedNow() && !mqttManager.isConnectingNow()) {
+            LogManager.i(TAG, "onResume: MQTT not connected, attempting reconnect")
+            connectMqtt()
+        } else if (mqttManager.isConnectedNow()) {
+            LogManager.i(TAG, "onResume: MQTT already connected")
+        } else {
+            LogManager.i(TAG, "onResume: MQTT connection is in progress")
+        }
     }
-
+    
     private fun loadDevices() {
         try {
             val savedDevices = prefsManager.devices
@@ -107,6 +142,20 @@ class MainActivity : AppCompatActivity() {
         btnRefresh.setOnClickListener {
             refreshAllDevices()
         }
+
+        // Debug: show MQTT connection status
+        findViewById<Button>(R.id.btnDebugConnect).setOnClickListener {
+            val connected = mqttManager.isConnectedNow()
+            val msg = if (connected) "已连接到 MQTT 服务器" else "未连接"
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            LogManager.i(TAG, "Debug: MQTT connection status = $connected")
+        }
+
+        // 强制重新连接按钮
+        findViewById<Button>(R.id.btnForceConnect).setOnClickListener {
+            LogManager.i(TAG, "Debug: Force reconnect clicked")
+            connectMqtt()
+        }
     }
 
     private fun setupMqttCallbacks() {
@@ -136,7 +185,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun connectMqtt() {
         try {
-            LogManager.i(TAG, "Connecting to MQTT: ${prefsManager.mqttServer}")
+            // Show immediate feedback that we are attempting to connect
+            Toast.makeText(this, "尝试连接 MQTT...", Toast.LENGTH_SHORT).show()
+            LogManager.i(TAG, "Connecting to MQTT: ${prefsManager.mqttServer}, user=${prefsManager.username}, pwd=${prefsManager.password.take(2)}**")
             mqttManager.configure(
                 serverUri = prefsManager.mqttServer,
                 username = prefsManager.username,
@@ -249,6 +300,13 @@ class MainActivity : AppCompatActivity() {
         deviceAdapter.notifyDataSetChanged()
         tvDeviceCount.text = "${deviceList.size} 台设备"
         Toast.makeText(this, "设备已移除", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun goToLogin() {
+        LogManager.i(TAG, "Redirecting to LoginActivity")
+        val intent = Intent(this, LoginActivity::class.java)
+        startActivity(intent)
+        finish()
     }
 
     override fun onDestroy() {

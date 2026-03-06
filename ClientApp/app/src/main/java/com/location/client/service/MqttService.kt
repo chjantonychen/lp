@@ -9,9 +9,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.PowerManager
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import android.app.AlarmManager
+import com.location.client.receiver.ServiceRestartReceiver
 import com.location.client.MainActivity
 import com.location.client.MqttManager
 import com.location.client.R
@@ -35,6 +38,7 @@ class MqttService : Service() {
     private lateinit var prefsManager: PreferencesManager
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private lateinit var wakeLock: PowerManager.WakeLock
 
     private var reportJob: Job? = null
     private var isServiceRunning = false
@@ -72,7 +76,62 @@ class MqttService : Service() {
         locationHelper = LocationHelper.getInstance(this)
         prefsManager = PreferencesManager.getInstance(this)
 
+        // 申请部分唤醒锁，防止 CPU 在后台被完全休眠
+        val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+        wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "$TAG::WakeLock")
+        if (!wakeLock.isHeld) {
+            wakeLock.acquire()
+        }
+
         createNotificationChannel()
+        scheduleRestartAlarm()
+    }
+
+    // ------------------------------------------------------------------
+    // 定时闹钟，用于在系统回收或异常停止时自动重新启动 Service
+    // 每 15 分钟触发一次（可根据需求调节）
+    // ------------------------------------------------------------------
+    private fun scheduleRestartAlarm() {
+        val alarmIntent = Intent(this, ServiceRestartReceiver::class.java)
+        val pending = PendingIntent.getBroadcast(
+            this,
+            0,
+            alarmIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alarmMgr = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val interval = 15 * 60 * 1000L // 15 分钟
+        val triggerAt = System.currentTimeMillis() + interval
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Android 12+ requires SCHEDULE_EXACT_ALARM permission for exact alarms.
+            // If the app lacks it, fall back to inexact alarm to avoid SecurityException.
+            if (alarmMgr.canScheduleExactAlarms()) {
+                alarmMgr.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAt,
+                    pending
+                )
+            } else {
+                // Use non‑exact alarm as a fallback (still wakes device)
+                alarmMgr.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAt,
+                    pending
+                )
+            }
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            alarmMgr.setExactAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAt,
+                pending
+            )
+        } else {
+            alarmMgr.setExact(
+                AlarmManager.RTC_WAKEUP,
+                triggerAt,
+                pending
+            )
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -81,7 +140,7 @@ class MqttService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 LogManager.i(TAG, "ACTION_START received")
-                startForegroundService()
+                startMqttService()
             }
             ACTION_STOP -> {
                 LogManager.i(TAG, "ACTION_STOP received")
@@ -99,56 +158,46 @@ class MqttService : Service() {
         return START_STICKY
     }
 
-    private fun startForegroundService() {
+private fun startMqttService() {
         if (isServiceRunning) {
             LogManager.d(TAG, "Service already running")
             return
         }
-
-        // 启动前台通知
+        // ----- 前台服务启动 -----
         val notification = createNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-
+        // ---------------------------
         isServiceRunning = true
-
-        // 配置并连接MQTT
+        // 配置并连接 MQTT
         val deviceId = prefsManager.deviceId
         if (deviceId.isEmpty()) {
             LogManager.e(TAG, "Device ID is empty")
             return
         }
-
         locationHelper.setDeviceId(deviceId)
-
         mqttManager.configure(
             serverUri = prefsManager.mqttServer,
             deviceId = deviceId,
             username = prefsManager.username,
             password = prefsManager.password
         )
-
-        // 设置回调
+        // 只保留状态回调用于启动上报
         mqttManager.onConnectionStatusChanged = { connected ->
             LogManager.d(TAG, "MQTT connection status: $connected")
             if (connected) {
-                // 发送在线状态
                 sendStatus("online")
-                // 开始定时上报
                 startLocationReporting()
             }
         }
-
-        mqttManager.onCommandReceived = { command ->
-            handleCommand(command)
-        }
-
-        // 连接MQTT
+        mqttManager.onCommandReceived = { command -> handleCommand(command) }
         mqttManager.connect()
     }
+
+
 
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
@@ -178,6 +227,7 @@ class MqttService : Service() {
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
@@ -287,12 +337,38 @@ class MqttService : Service() {
         }
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        LogManager.i(TAG, "Task removed, restarting service")
+        val restartIntent = Intent(applicationContext, MqttService::class.java).apply {
+            action = ACTION_START
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(restartIntent)
+        } else {
+            startService(restartIntent)
+        }
+    }
+
+    // 释放唤醒锁并在销毁时取消后续闹钟
     override fun onDestroy() {
         LogManager.i(TAG, "Service destroying...")
 
         reportJob?.cancel()
         serviceScope.cancel()
         LogManager.d(TAG, "Coroutines cancelled")
+        // 释放唤醒锁
+        if (this::wakeLock.isInitialized && wakeLock.isHeld) {
+            wakeLock.release()
+        }
+        // 取消已设定的重启闹钟（使用同一 PendingIntent）
+        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val alarmIntent = Intent(this, ServiceRestartReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
+            this, 0, alarmIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pendingIntent)
 
         // 发送离线状态
         try {

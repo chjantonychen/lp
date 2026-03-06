@@ -39,11 +39,11 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putString(KEY_DEVICE_ID, value).apply()
     
     var username: String
-        get() = prefs.getString(KEY_USERNAME, "antony") ?: "antony"
+        get() = prefs.getString(KEY_USERNAME, "ca") ?: "ca"
         set(value) = prefs.edit().putString(KEY_USERNAME, value).apply()
     
     var password: String
-        get() = prefs.getString(KEY_PASSWORD, "ca8671671") ?: "ca8671671"
+        get() = prefs.getString(KEY_PASSWORD, "Ca8671671") ?: "Ca8671671"
         set(value) = prefs.edit().putString(KEY_PASSWORD, value).apply()
     
     var reportInterval: Int

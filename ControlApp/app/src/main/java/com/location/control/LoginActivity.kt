@@ -175,6 +175,7 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun goToMain() {
+        LogManager.i(TAG, "Login successful, navigating to MainActivity")
         val intent = Intent(this, MainActivity::class.java)
         startActivity(intent)
         finish()
