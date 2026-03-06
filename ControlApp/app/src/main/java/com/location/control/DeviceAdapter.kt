@@ -9,7 +9,8 @@ import com.location.control.model.DeviceInfo
 
 class DeviceAdapter(
     private val devices: List<DeviceInfo>,
-    private val onItemClick: (DeviceInfo) -> Unit
+    private val onItemClick: (DeviceInfo) -> Unit,
+    private val onItemLongClick: (DeviceInfo) -> Unit
 ) : RecyclerView.Adapter<DeviceAdapter.ViewHolder>() {
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -48,6 +49,11 @@ class DeviceAdapter(
         
         holder.itemView.setOnClickListener {
             onItemClick(device)
+        }
+        
+        holder.itemView.setOnLongClickListener {
+            onItemLongClick(device)
+            true
         }
     }
 

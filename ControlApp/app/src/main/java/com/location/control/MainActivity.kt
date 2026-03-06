@@ -1,7 +1,10 @@
 package com.location.control
 
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import android.view.Menu
+import android.view.MenuItem
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -75,12 +78,18 @@ class MainActivity : AppCompatActivity() {
         ))
         
         // 初始化设备列表
-        deviceAdapter = DeviceAdapter(deviceList) { device ->
-            // 点击设备项，聚焦到该设备的位置
-            deviceMarkers[device.deviceId]?.let { marker ->
-                map.animateCamera(com.amap.api.maps.CameraUpdateFactory.newLatLng(marker.position))
+        deviceAdapter = DeviceAdapter(deviceList, 
+            onItemClick = { device ->
+                // 点击设备项，聚焦到该设备的位置
+                deviceMarkers[device.deviceId]?.let { marker ->
+                    map.animateCamera(com.amap.api.maps.CameraUpdateFactory.newLatLng(marker.position))
+                }
+            },
+            onItemLongClick = { device ->
+                // 长按删除设备
+                showDeleteDeviceDialog(device)
             }
-        }
+        )
         
         rvDevices.layoutManager = LinearLayoutManager(this)
         rvDevices.adapter = deviceAdapter
@@ -239,6 +248,31 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, "Refresh command sent", Toast.LENGTH_SHORT).show()
     }
     
+    private fun showDeleteDeviceDialog(device: DeviceInfo) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.remove_device)
+            .setMessage("确定要移除设备 ${device.deviceId} 吗？")
+            .setPositiveButton(R.string.remove_device) { _, _ ->
+                removeDevice(device)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+    
+    private fun removeDevice(device: DeviceInfo) {
+        // 从列表中移除
+        deviceList.remove(device)
+        // 从地图上移除标记
+        deviceMarkers[device.deviceId]?.remove()
+        deviceMarkers.remove(device.deviceId)
+        // 从存储中移除
+        prefsManager.removeDevice(device.deviceId)
+        // 更新UI
+        deviceAdapter.notifyDataSetChanged()
+        tvDeviceCount.text = "${deviceList.size} devices"
+        Toast.makeText(this, "Device removed", Toast.LENGTH_SHORT).show()
+    }
+    
     override fun onResume() {
         super.onResume()
         mapView.onResume()
@@ -258,5 +292,41 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         mapView.onDestroy()
         mqttManager.disconnect()
+    }
+    
+    // 创建菜单
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.main_menu, menu)
+        return true
+    }
+    
+    // 菜单点击事件
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        return when (item.itemId) {
+            R.id.action_logout -> {
+                logout()
+                true
+            }
+            R.id.action_settings -> {
+                // TODO: 设置页面
+                true
+            }
+            else -> super.onOptionsItemSelected(item)
+        }
+    }
+    
+    private fun logout() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.logout)
+            .setMessage("确定要退出登录吗？")
+            .setPositiveButton(R.string.logout) { _, _ ->
+                prefsManager.logout()
+                val intent = Intent(this, LoginActivity::class.java)
+                intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                startActivity(intent)
+                finish()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 }
