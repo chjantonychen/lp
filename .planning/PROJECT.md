@@ -49,6 +49,8 @@
 | MQTT协议 | 轻量级双向通信，适合IoT场景 | — Pending |
 | 高德地图 | 国内生态好，免费额度充足 | — Pending |
 | 简单登录 | MVP阶段账号密码即可 | — Pending |
+| MQTT服务器 | 192.168.1.6:1883, 用户: antony | — Pending |
+| Topic前缀 | devices/ | — Pending |
 
 ---
 *Last updated: 2026-03-06 after initialization*
