@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">定位客户端</string>
+    <string name="channel_name">位置服务</string>
+    <string name="channel_description">用于持续上报位置的后台服务</string>
+    <string name="notification_title">定位服务运行中</string>
+    <string name="notification_text">正在上报位置信息</string>
+    <string name="connect">连接</string>
+    <string name="disconnect">断开</string>
+    <string name="send_location">发送位置</string>
+    <string name="status">状态: %s</string>
+    <string name="mqtt_server">MQTT服务器</string>
+    <string name="device_id">设备ID</string>
+    <string name="report_interval">上报间隔(秒)</string>
+    <string name="save_settings">保存设置</string>
+    <string name="settings_saved">设置已保存</string>
+    <string name="location_permission_required">需要位置权限</string>
+    <string name="mqtt_connected">已连接MQTT</string>
+    <string name="mqtt_disconnected">已断开MQTT</string>
+    <string name="mqtt_connecting">正在连接MQTT...</string>
+    <string name="location_sent">位置已发送</string>
+    <string name="location_error">获取位置失败</string>
+</resources>
